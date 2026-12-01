@@ -107,22 +107,67 @@ def http_get(url, headers=None, timeout=60, binary=False):
         return r.read()
 
 
+HEADERS = {
+    # Akamai also 403s when these are missing, even then over HTTP/2.
+    "Accept": ACCEPT_HTML,
+    "Accept-Language": "de-DE,de;q=0.9,en;q=0.8",
+    "Upgrade-Insecure-Requests": "1",
+    "Sec-Fetch-Dest": "document",
+    "Sec-Fetch-Mode": "navigate",
+    "Sec-Fetch-Site": "none",
+    "Sec-Fetch-User": "?1",
+    "sec-ch-ua": '"Chromium";v="126", "Not-A.Brand";v="24"',
+    "sec-ch-ua-mobile": "?0",
+    "sec-ch-ua-platform": '"Linux"',
+}
+
+
 def fetch(dealer):
+    """One dealer page — kept for callers that want the raw HTML only."""
     url = BASE + dealer
-    raw = http_get(url, headers={
-        # Akamai also 403s when these are missing, even then over HTTP/2.
-        "Accept": ACCEPT_HTML,
-        "Accept-Language": "de-DE,de;q=0.9,en;q=0.8",
-        "Upgrade-Insecure-Requests": "1",
-        "Sec-Fetch-Dest": "document",
-        "Sec-Fetch-Mode": "navigate",
-        "Sec-Fetch-Site": "none",
-        "Sec-Fetch-User": "?1",
-        "sec-ch-ua": '"Chromium";v="126", "Not-A.Brand";v="24"',
-        "sec-ch-ua-mobile": "?0",
-        "sec-ch-ua-platform": '"Linux"',
-    })
-    return url, decode(raw)
+    return url, decode(http_get(url, headers=HEADERS))
+
+
+def page_numbers(html):
+    """(current, total) from the little "1/2" page indicator, or (None, None)."""
+    m = re.search(r'mobile-page-indicator">(\d+)\s*/\s*(\d+)<', html)
+    return (int(m.group(1)), int(m.group(2))) if m else (None, None)
+
+
+def fetch_all(dealer, max_pages=20):
+    """Every page of the dealer's stock.
+
+    The dealer page shows 20 vehicles per page — a car that slides onto page 2
+    used to look "sold" in the timeline. So we walk ?pageNumber=2, 3, … until the
+    indicator says we are on the last page (we tested it: page 3 exists and is
+    empty on mobile.de, page 2 usually holds the remainder).
+
+    Returns (url, [html, …], complete) — complete is False when we could not reach
+    the last page, which is the normal case for Wayback copies (only the first
+    page was ever archived).
+    """
+    url = BASE + dealer
+    pages = [decode(http_get(url, headers=HEADERS))]
+    _, total = page_numbers(pages[0])
+    if total == 1:
+        return url, pages, True
+    for n in range(2, (total or max_pages) + 1):
+        try:
+            html = decode(http_get(f"{url}?pageNumber={n}", headers=HEADERS))
+        except OSError as e:
+            print(f"  page {n}: {e} — keeping {len(pages)} page(s)")
+            return url, pages, False
+        cur, tot = page_numbers(html)
+        if '"sellerId"' not in html and cur is None:
+            break
+        pages.append(html)
+        if cur and tot and cur >= tot:
+            return url, pages, True
+        if tot and tot > n:
+            continue
+        if tot is None:
+            break
+    return url, pages, bool(total and len(pages) >= total)
 
 
 # ---------------------------------------------------------------- helpers
@@ -430,12 +475,18 @@ def main():
         backfill(args.dealer, args.backfill)
         return 0
 
-    url, page = fetch(args.dealer)
-    ld = [deep_clean(x) for x in extract_ld_json(page)]
+    url, pages, complete = fetch_all(args.dealer)
+    ld = [deep_clean(x) for x in extract_ld_json(pages[0])]
     dealer = norm_dealer(ld)
-    flight = extract_flight_text(page)
-    vehicles = [norm_vehicle(deep_clean(v)) for v in extract_vehicles(flight)]
-    vehicles.sort(key=lambda v: -(v.get("price_eur") or 0))
+    by_id = {}
+    for i, page in enumerate(pages, 1):
+        for v in extract_vehicles(extract_flight_text(page)):
+            nv = norm_vehicle(deep_clean(v))
+            nv.setdefault("_page", i)
+            by_id.setdefault(nv["id"], nv)
+    vehicles = sorted(by_id.values(), key=lambda v: -(v.get("price_eur") or 0))
+    print(f"  {len(pages)} page(s), {len(vehicles)} vehicles"
+          + ("" if complete else "  (unvollständig)"))
     if not vehicles:
         print("no vehicles found — selectors likely changed", file=sys.stderr)
         return 2
@@ -447,6 +498,8 @@ def main():
         "source": url,
         "dealer": dealer,
         "count": len(vehicles),
+        "pages": len(pages),
+        "complete": complete,      # False = we only saw part of the stock
         "vehicles": vehicles,
     }
 
@@ -510,6 +563,10 @@ def rebuild():
             "changes": len(dd["changes"]),
             "source": replay_url(days[date].get("source", "")),
             "wayback": bool(days[date].get("wayback")),
+            # a Wayback copy only ever holds page 1 — its +/− is not trustworthy
+            "complete": bool(days[date].get("complete",
+                                            not days[date].get("wayback"))),
+            "pages": days[date].get("pages", 1),
         })
         previous = cur
     dealer = {}
@@ -522,9 +579,15 @@ def rebuild():
     })
     wb = load_map(WM_MAP)          # picture id -> wayback timestamp
     ia = load_map(IA_MAP)          # picture id -> archive.org item
+    out = {}
+    for date, snap in days.items():
+        s = dict(snap)
+        s["complete"] = bool(snap.get("complete", not snap.get("wayback")))
+        s["pages"] = snap.get("pages", 1)
+        out[date] = s
     with open(os.path.join(HERE, "data.js"), "w") as f:
         f.write("window.MOBILE_DE = ")
-        json.dump({"dealer": dealer, "days": days, "index": index,
+        json.dump({"dealer": dealer, "days": out, "index": index,
                    "wb": wb, "ia": ia, "local": has_local_images()}, f,
                   ensure_ascii=False, separators=(",", ":"))
         f.write(";\n")
@@ -867,6 +930,10 @@ def backfill(dealer, limit, pause=1.5):
             "wayback": True,
             "dealer": dealer_meta,
             "count": len(raw),
+            "pages": 1,
+            # only the first of the dealer's 20-per-page pages was archived,
+            # so +/− of such a day can also mean "moved to page 2"
+            "complete": False,
             "vehicles": sorted((norm_vehicle(deep_clean(v)) for v in raw),
                                key=lambda v: -(v.get("price_eur") or 0)),
         }

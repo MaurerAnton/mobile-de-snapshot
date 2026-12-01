@@ -192,6 +192,14 @@ Object.keys(LIFE).forEach(id => {
   L.gone = (i >= 0 && i + 1 < dates.length) ? dates[i + 1] : null;   // gone in that snapshot
 });
 const short = s => s ? s.slice(8) + '.' + s.slice(5, 7) + '.' : '';
+// a day whose page 2 we never saw (Wayback copies) cannot tell apart
+// "sold" from "slipped onto page 2"
+function complete(date){
+  const d = D.days[date] || {};
+  if ('complete' in d) return !!d.complete;
+  const row = (D.index || []).find(r => r.date === date);
+  return row ? !!row.complete : true;
+}
 const seenOn = (date, id) => (D.days[date] && (D.days[date].vehicles || []).some(x => x.id === id));
 
 // diff of a day against the previous day
@@ -230,6 +238,7 @@ function drawNav(month){
   const cnt = (D.days[d].count != null) ? D.days[d].count : (D.days[d].vehicles||[]).length;
   const srcDay = (D.days[d] || {}).source || '';
   const tip = srcDay.includes('web.archive.org') ? 'Wayback-Kopie' : 'live von mobile.de';
+  const compl = complete(d);
   let marks = '';
   if (i > 0) {
     const x = diff(d);
@@ -238,7 +247,9 @@ function drawNav(month){
   } else marks = '<em style="color:var(--dim)">start</em>';
   return '<div class="day' + (d === cur ? ' on' : '') + '" data-d="' + d + '" title="' + tip + '"><b>'
        + d.slice(8) + '.' + d.slice(5,7) + '</b>'
-       + '<i>' + cnt + '</i>' + marks + (tip === 'Wayback-Kopie' ? '<em style="color:var(--dim)">wb</em>' : '')
+       + '<i>' + cnt + '</i>' + marks
+       + (compl ? '' : '<em style="color:var(--warn)" title="nur erste Seite">S1</em>')
+       + (tip === 'Wayback-Kopie' ? '<em style="color:var(--dim)">wb</em>' : '')
        + '</div>';
   }).join('');
 }
@@ -347,15 +358,28 @@ function render(){
               : 'live von mobile.de')
       + '</a>'
     : '';
+  const prevDate = dates[dates.indexOf(cur) - 1] || null;
+  const incomplete = !complete(cur), prevIncomplete = prevDate ? !complete(prevDate) : false;
   document.getElementById('counts').innerHTML =
-    '<b>' + cur + '</b> · ' + x.all.length + ' Fahrzeuge · '
+    '<b>' + cur + '</b> · ' + x.all.length + ' Fahrzeuge'
+    + (incomplete ? '<span class="tag warn">nur 1. Seite</span>' : '')
+    + ' · '
     + '<span style="color:var(--add)">+' + x.added.length + '</span> '
     + '<span style="color:var(--down)">−' + x.removed.length + '</span> '
     + '<span style="color:#c9a13a">~' + x.changed.length + '</span>'
     + (srcHtml ? ' &nbsp;·&nbsp; Quelle: ' + srcHtml : '');
 
+  const warn = (incomplete || prevIncomplete) && cur !== dates[0]
+    ? '<div class="legend" style="color:var(--warn)">Achtung: '
+      + (incomplete && prevIncomplete ? 'dieser Tag und der Vortag' :
+         incomplete ? 'dieser Tag' : 'der Vortag ' + short(prevDate))
+      + ' stammt aus dem Web-Archiv und enthält nur die erste Seite (20 von mehr). '
+      + 'Ein − kann bedeuten, dass das Fahrzeug bloß auf Seite 2 gerutscht ist, '
+      + 'und ein + dass es von dort zurückkam. Ab 01.12. werden alle Seiten erfasst.</div>'
+    : '';
+
   const first = cur === dates[0];
-  let html = '';
+  let html = warn;
   if (filter === 'table'){ document.getElementById('out').innerHTML = table(); return; }
   if (filter === 'all' || filter === 'added')
     html += sec('Neu im Bestand' + (first ? ' (Startbestand)' : ''), x.added.map(v => card(v,'new')));
@@ -428,7 +452,9 @@ function table(){
         + '<td>' + short(r.first) + '</td>'
         + '<td>' + r.days + '</td>'
         + '<td>' + short(r.last) + '</td>'
-        + '<td>' + (r.gone ? short(r.gone) : '<span style="color:var(--down)">noch da</span>') + '</td>'
+        + '<td>' + (r.gone
+            ? short(r.gone) + (complete(r.last) ? '' : '<span title="Vortag war unvollständig">?</span>')
+            : '<span style="color:var(--down)">noch da</span>') + '</td>'
       + '</tr>').join('')
     + '</tbody></table>';
 }

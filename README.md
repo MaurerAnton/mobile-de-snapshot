@@ -163,7 +163,21 @@ python3 -m http.server 8000        # preview at http://localhost:8000/timeline.h
 * The CDN only serves `?rule=mo-640.jpg` (~44 KB) and `?rule=mo-1600.jpg` (~215 KB). Larger rules and
   a bare URI return 404/400, so `mo-1600` is "original" here.
 
-## Keeping the pictures
+## Paging — why a − badge can lie
+
+The dealer page shows **20 vehicles per page**. Fetching only the start page therefore sees roughly
+80 % of the stock, and a car that slips onto page 2 looks exactly like a car that was sold. Real
+example from 2026-12-01: the dealer had **25** cars, start page 20; five of the cars the timeline had
+already reported as *verkauft* were still online — just on page 2.
+
+So `fetch_all()` walks `?pageNumber=2, 3, …` until the little `2/2` indicator says the last page is
+reached, merges everything (deduped by ad id) and records `complete: true` in the snapshot. Only then
+is a `−` really a sale.
+
+Live days are complete from now on. **Days that came out of the Wayback Machine are not**: archive.org
+never captured the parameterised URL, they keep page 1 only. Those days are marked `complete: false`,
+and the frontend tags them `S1` („nur 1. Seite") and warns above the day that a `−` there may just
+mean „moved to page 2". In the summary table such a „weg seit" carries a `?`.
 
 Pictures on mobile.de vanish when the car is sold, so the timeline can end up with dead images.
 Three ways to keep them — pick one, they are independent.
