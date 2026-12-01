@@ -114,7 +114,9 @@ ALL_PROXY=socks5h://127.0.0.1:40000 python3 mobile-de-snapshot.py --dry-run
 * price changes get a ▲ / ▼ delta badge, mileage and first-registration changes too
 * filters: Alle / Neu / Verkauft / Geändert / **Auswertung** / **Tabelle**
 * `#2026-12-01` permalink in the URL, ← → arrow keys to walk through days
-* light background by default, the ◐ button switches to dark (remembered per browser)
+* a language picker (DE/EN/RU/ES/FR, remembered) and the ◐ dark switch
+* mini graphics everywhere: a price sparkline per car in the table, and in **Auswertung** the stock
+  chart with arrival/departure bars, per-brand and per-price-class bar charts
 
 ### Reading a car's life
 
@@ -156,6 +158,34 @@ A summary sheet of every car ever seen: Marke, Fahrzeug, EZ, km, price now, pric
 *first seen*, how many snapshot days, *last seen* and *weg seit* (`noch da` for cars still online).
 Click a column header to sort; gray rows are gone cars. **CSV herunterladen** exports the same table
 (`;`-separated, UTF-8 BOM, opens in Excel/LibreOffice).
+
+### Hover, click and right-click (issue #1)
+
+The table and the day view are interactive:
+
+* **hover the car's name** → a preview of its first picture (original `mo-1600.jpg` quality, not a thumbnail)
+* **hover the current price** → the complete price history of that car as a mini table
+  (`TT.MM.JJJJ  6.700 €`, newest first) plus "von … bis …"; hovering a trend sparkline shows the same
+* **hover a `+5` / `−3` badge** → which cars are behind the number; more than 12 are cut off with
+  "… und 7 weitere"
+* **click a row** → the detail panel: every structured field we have (Marke, Fahrzeug, Brutto/Netto + VAT,
+  km, EZ, kW, Kraftstoff, Getriebe, Hubraum, Emission, Segment, Kategorie, Bilder, Schaden, first/last
+  seen, price history, the day strip for that one car) and a colour marker. Ad *descriptions* are not in
+  it — mobile.de answers `403` to `details.html` even with cookies and full browser headers, so there is
+  nothing to show and no invented text
+* **right-click a column header** (or use the ⏷ next to a filtered header) → panel to tick the values you
+  want: only Opel + Fiat, only cars not older than 2015, … "Alle / Keine / Fertig" and a reset; the
+  selection is remembered across reloads
+* **click the small dot at the left of a row** → palette with six colours; a marked row keeps its colour
+  stripe, the toolbar under the filters lists all marks for a quick jump and can clear them ("Markierungen
+  zurücksetzen"). Colours and column filters live in `localStorage` (`mobile-de-marks`, `mobile-de-vfilt`),
+  the language additionally in the cookie `mds-lang`
+* **`noch da`** in the *weg seit* column is a link back to that car's current snapshot row
+* the ◯ language picker follows maureranton.com: Deutsch, English, Русский, Español, Français — remembered,
+  used everywhere including `<html lang>` and the exported CSV header
+
+Pictures come from the local mirror under `images/` when present, otherwise straight from mobile.de's
+CDN (see *Pictures* above).
 
 ### Month row
 
