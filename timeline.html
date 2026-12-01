@@ -369,7 +369,7 @@ function render(){
     + '<span style="color:#c9a13a">~' + x.changed.length + '</span>'
     + (srcHtml ? ' &nbsp;·&nbsp; Quelle: ' + srcHtml : '');
 
-  const warn = (incomplete || prevIncomplete) && cur !== dates[0]
+  const warn = prevDate && (incomplete || prevIncomplete) && (x.added.length || x.removed.length)
     ? '<div class="legend" style="color:var(--warn)">Achtung: '
       + (incomplete && prevIncomplete ? 'dieser Tag und der Vortag' :
          incomplete ? 'dieser Tag' : 'der Vortag ' + short(prevDate))
