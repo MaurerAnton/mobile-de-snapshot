@@ -185,16 +185,21 @@ const IMG = LOCAL ? "images/" : "https://img.classistatic.de/api/v1/mo-prod/imag
 const REMOTE = "https://img.classistatic.de/api/v1/mo-prod/images/";
 // picture id -> wayback timestamp, filled by `mobile-de-snapshot.py --wayback`
 const WB = (window.MOBILE_DE && window.MOBILE_DE.wb) || {};
+// picture id -> archive.org item, once we uploaded it there (see --ia)
+const IA = (window.MOBILE_DE && window.MOBILE_DE.ia) || {};
 const wbUrl = (pid, big) => "https://web.archive.org/web/" + WB[pid] + "id_/"
   + REMOTE + pid + "?rule=" + (big ? "mo-1600.jpg" : "mo-640.jpg");
+const iaUrl = (pid, big) => "https://archive.org/download/" + IA[pid] + "/"
+  + pid.split("/").pop() + ".jpg";
 const photoUrl = (pid, big) => IMG + pid
   + (LOCAL ? ".jpg" : "?rule=" + (big ? "mo-1600.jpg" : "mo-640.jpg"));
 
-// local copy missing -> wayback -> mobile.de once -> placeholder
+// local copy missing -> archive.org -> wayback -> mobile.de once -> placeholder
 function imgFallback(el){
   const p = el.dataset.p, big = el.dataset.big === '1';
-  if (WB[p] && el.dataset.tried !== 'wb'){ el.dataset.tried = 'wb'; el.src = wbUrl(p, big); return; }
-  if (el.dataset.tried !== 'remote'){ el.dataset.tried = 'remote'; el.src = REMOTE + p + '?rule=mo-640.jpg'; return; }
+  if (IA[p] && el.dataset.stage !== 'ia'){ el.dataset.stage = 'ia'; el.src = iaUrl(p, big); return; }
+  if (WB[p] && el.dataset.stage !== 'wb'){ el.dataset.stage = 'wb'; el.src = wbUrl(p, big); return; }
+  if (el.dataset.stage !== 'remote'){ el.dataset.stage = 'remote'; el.src = REMOTE + p + '?rule=mo-640.jpg'; return; }
   const box = document.createElement('div');
   box.className = 'thumb'; box.textContent = 'Bild fehlt';
   el.parentNode.replaceChild(box, el);

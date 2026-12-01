@@ -25,8 +25,11 @@ import datetime as dt
 import json
 import os
 import re
+import concurrent.futures as futures
 import socket
 import sys
+import tempfile
+import time
 import shutil
 import subprocess
 import urllib.request
@@ -373,6 +376,18 @@ def write_json(path, obj):
     os.replace(tmp, path)
 
 
+def load_map(path):
+    """Read a small json dict, tolerate it being missing or broken."""
+    if not os.path.exists(path):
+        return {}
+    try:
+        with open(path) as f:
+            obj = json.load(f)
+    except (json.JSONDecodeError, OSError):
+        return {}
+    return obj if isinstance(obj, dict) else {}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("dealer", nargs="?", default=DEALER)
@@ -505,16 +520,12 @@ def rebuild():
         "generated": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
         "days": index,
     })
-    wb = {}
-    if os.path.exists(WM_MAP):
-        try:
-            wb = json.load(open(WM_MAP))
-        except json.JSONDecodeError:
-            wb = {}
+    wb = load_map(WM_MAP)          # picture id -> wayback timestamp
+    ia = load_map(IA_MAP)          # picture id -> archive.org item
     with open(os.path.join(HERE, "data.js"), "w") as f:
         f.write("window.MOBILE_DE = ")
         json.dump({"dealer": dealer, "days": days, "index": index,
-                   "wb": wb, "local": has_local_images()}, f,
+                   "wb": wb, "ia": ia, "local": has_local_images()}, f,
                   ensure_ascii=False, separators=(",", ":"))
         f.write(";\n")
     return len(index)
@@ -525,6 +536,7 @@ IMG_HOST = "https://img.classistatic.de/api/v1/mo-prod/images/"
 IMG_DIR = os.path.join(HERE, "images")
 RULES = {"small": "mo-640.jpg", "big": "mo-1600.jpg"}
 IA_INI = os.path.expanduser("~/.config/internetarchive/ia.ini")
+IA_MAP = os.path.join(HERE, "archive.json")   # pid -> archive.org item holding it
 
 
 def photo_url(pid, size="small"):
@@ -602,53 +614,97 @@ def ia_keys():
     return access, secret
 
 
-def ia_upload(dealer, date, snaps, collection="opensource"):
-    """Upload one day's pictures to archive.org as a single item (S3-like API).
+def local_path(pid):
+    """Path of the mirrored copy (images/<aa>/<id>.jpg) if it exists."""
+    p = os.path.join(IMG_DIR, *pid.split("/")) + ".jpg"
+    return p if os.path.exists(p) and os.path.getsize(p) > 0 else None
 
-    Identifier: mobile-de-<dealer>-<date>. Needs ~/.config/internetarchive/ia.ini
-    (or IA_ACCESS_KEY / IA_SECRET_KEY). Uploading copyrighted dealer photos
-    publicly is your call — see README.
+
+def ia_upload(dealer, date, snaps, collection="opensource"):
+    """Put the pictures into archive.org (S3-like API), newest ones only.
+
+    One item per month, neutral name `mobile-de-photos-<YYYY-MM>`: nothing in the
+    item metadata says whose cars these are, so the archive copy can stay public
+    even though the dealer id never enters this repository. Every picture is
+    uploaded once — `archive.json` remembers which item holds it.
+
+    Needs ~/.config/internetarchive/ia.ini (or IA_ACCESS_KEY / IA_SECRET_KEY).
+    Uploading dealer photos publicly is your call — see README, section Legal.
     """
     access, secret = ia_keys()
     if not (access and secret):
         print("no archive.org keys found — see README (section 'Pictures → archive.org')",
               file=sys.stderr)
         return 2
-    identifier = f"mobile-de-{dealer}-{date}".lower().replace("_", "-")
-    uploaded = 0
+    identifier = f"mobile-de-photos-{date[:7]}"
+    done = load_map(IA_MAP)                      # pid -> item that already has it
+    work, seen = [], set()
     for s in snaps:
         for v in s.get("vehicles", []):
             for pid in v.get("photos") or []:
-                src = photo_url(pid, "big")
-                key = pid.split("/")[-1] + ".jpg"
-                cmd = [
-                    "curl", "--location-trusted", "--silent", "--show-error", "--fail",
-                    "-H", f"Authorization: LOW {access}:{secret}",
-                    "-H", "x-archive-auto-make-bucket:1",
-                    "-H", "x-archive-queue-derive:0",
-                    "-H", f"x-archive-meta-collection:{collection}",
-                    "-H", f"x-archive-meta-title:{dealer} Fahrzeuge {date}",
-                    "-H", f"x-archive-meta-mediatype:image",
-                    "-H", f"x-archive-meta-date:{date}",
-                    "-H", f"x-archive-meta-subject:mobile.de;{dealer}",
-                    "--upload-file", "-",
-                    f"https://s3.us.archive.org/{identifier}/{key}",
-                ]
-                # stream straight from mobile.de into archive.org (no temp file)
-                get = ["curl", "--silent", "--show-error", "--fail",
-                       "-H", f"User-Agent: {UA}", src]
-                import subprocess
-                p1 = subprocess.Popen(get, stdout=subprocess.PIPE)
-                p2 = subprocess.Popen(cmd, stdin=p1.stdout, stdout=subprocess.PIPE,
-                                      stderr=subprocess.PIPE)
-                p1.stdout.close()
-                err = p2.communicate()[1].decode()
-                if p2.returncode != 0:
-                    print(f"  upload failed: {key} {err.strip()[:120]}")
-                else:
-                    uploaded += 1
-    print(f"archive.org item: https://archive.org/details/{identifier} ({uploaded} files)")
-    return 0
+                if pid in done or pid in seen:
+                    continue
+                seen.add(pid)
+                work.append(pid)
+
+    def one(pid):
+        """Mirror copy if we have it, else download once — then PUT it there."""
+        src = photo_url(pid, "big")
+        key = pid.split("/")[-1] + ".jpg"
+        tmp = local_path(pid)
+        temp = False
+        if not tmp:
+            try:
+                blob = http_get(src, timeout=120)
+            except OSError as e:
+                return pid, f"download failed: {key} ({e})"
+            tmp = os.path.join(tempfile.gettempdir(), key)
+            with open(tmp, "wb") as fh:
+                fh.write(blob)
+            temp = True
+        # 411 Length Required: they insist on a real Content-Length, so never
+        # PUT from a pipe.
+        put = ["curl", "--location-trusted", "--silent", "--show-error", "--fail",
+               "--max-time", "300", "-X", "PUT", "--upload-file", tmp,
+               "-H", f"Authorization: LOW {access}:{secret}",
+               "-H", "x-archive-auto-make-bucket:1",
+               "-H", "x-archive-queue-derive:0",
+               "-H", f"x-archive-meta-collection:{collection}",
+               "-H", f"x-archive-meta-title:mobile.de dealer pictures {date[:7]}",
+               "-H", "x-archive-meta-mediatype:image",
+               "-H", f"x-archive-meta-date:{date}",
+               "-H", "x-archive-meta-subject:mobile.de",
+               f"https://s3.us.archive.org/{identifier}/{key}"]
+        # 429/503 are normal there — too many writes at once — so back off and
+        # try again instead of losing the picture for good.
+        for attempt in range(4):
+            p = subprocess.run(put, capture_output=True)             # noqa: S603
+            if p.returncode == 0:
+                break
+            if attempt < 3:
+                time.sleep(5 * 3 ** attempt)
+        if temp:
+            os.unlink(tmp)
+        if p.returncode != 0:
+            return pid, f"upload failed: {key} {p.stderr.decode().strip()[:120]}"
+        return pid, None
+
+    uploaded = failed = 0
+    # uploads are pure waiting, so a handful of threads is all it takes to fill
+    # the pipe — sequential PUTs managed ~5 pictures a minute.
+    with futures.ThreadPoolExecutor(max_workers=2) as pool:
+        for pid, err in pool.map(one, work):
+            if err:
+                failed += 1
+                print(f"  {err}")
+            else:
+                uploaded += 1
+                done[pid] = identifier
+                write_json(IA_MAP, done)
+
+    print(f"archive.org item https://archive.org/details/{identifier}: "
+          f"{uploaded} new pictures, {failed} failed")
+    return 0 if not failed else 1
 
 
 # ---------------------------------------------------------------- save to wayback

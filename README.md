@@ -159,13 +159,20 @@ Files land at `images/<a9>/<a93f…>.jpg`, never downloaded twice. As soon as `i
 
 ### 2. Your own archive.org item (needs your key)
 
-`--ia` uploads one day's pictures as a single item, streamed straight from mobile.de to archive.org
-(no temp files), using the S3-like API:
+`--ia` puts the pictures into *your* archive.org items using the S3-like API. **One item per month**,
+named `mobile-de-photos-<YYYY-MM>` — deliberately neutral, nothing in the item metadata says whose cars
+these are, so the copy can stay public even though the dealer id never enters this repository:
 
 ```bash
-python3 mobile-de-snapshot.py --mirror --ia
-# → https://archive.org/details/mobile-de-somedealer-2026-12-01
+python3 mobile-de-snapshot.py --mirror --ia   # today only
+python3 ia-seed.py                            # every archived day, oldest first
+# → https://archive.org/details/mobile-de-photos-2026-12
 ```
+
+`archive.json` remembers which picture already lives in which item, so nothing is uploaded twice and
+a re-run only sends what appeared since. The frontend then uses those URLs whenever the local mirror
+has no copy. Two things worth knowing if you write your own client: archive.org wants a real
+`Content-Length` (a piped `--upload-file -` gets `411 Length Required`), and it wants `PUT`, not POST.
 
 Keys are read from the environment or from `~/.config/internetarchive/ia.ini` — **never** from this repo:
 
@@ -175,7 +182,8 @@ access = ...
 secret = ...
 ```
 
-or `export IA_ACCESS_KEY=… IA_SECRET_KEY=…`. Get both at <https://archive.org/account/s3.php>.
+`chmod 600` that file. Or `export IA_ACCESS_KEY=… IA_SECRET_KEY=…`. Get both at
+<https://archive.org/account/s3.php>.
 
 ⚠️ An archive.org item is **public and permanent**. These photos belong to the dealer/photographer,
 not to you — see the legal note below. Mirroring locally is the safe option; uploading is not.
