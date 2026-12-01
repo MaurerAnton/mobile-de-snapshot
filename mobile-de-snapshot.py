@@ -337,6 +337,10 @@ def norm_vehicle(v):
     return {
         "photos": photos,
         "id": str(v.get("id") or ""),
+        # epoch seconds as sent by mobile.de: the day the ad was put online.
+        # Not "modified"/"renewed" — the dealer re-publishes his whole stock in
+        # one batch, so those two move together and say nothing about one car.
+        "created": num(v.get("created")),
         "title": clean(v.get("title")),
         "price_eur": grs.get("amount"),
         "price": clean(grs.get("localized")),

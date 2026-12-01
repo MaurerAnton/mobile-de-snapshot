@@ -120,7 +120,9 @@ ALL_PROXY=socks5h://127.0.0.1:40000 python3 mobile-de-snapshot.py --dry-run
 
 Every car gets its own little history across all snapshots:
 
-* **dabei seit TT.MM.** — the day we first saw it, and **N Snapshot-Tage** how often it appeared
+* **eingestellt 03.06.2026 · 180 Tage** — the creation date mobile.de reports for the ad, so the age is
+  real and not just our observation window; where the field is missing we fall back to
+  **dabei seit TT.MM.** — the day we first saw it, and **N Snapshot-Tage** how often it appeared
 * **danach weg (ab TT.MM.)** — shown on the last day it was listed, so you can see in advance what is
   about to leave
 * **zuletzt gesehen TT.MM.** — on a car in the *Nicht mehr da* section
@@ -139,7 +141,9 @@ The business view. Everything is computed in the browser from the snapshots, not
 * **Tagebuch** — every day with stock, `+`, `−`, `~`, total list value and whether it is complete
 * **Marken** and **Preisklassen** — how many were seen, how many went away, average price, median time
   on the lot
-* **Am längsten im Bestand** — the ten slowest movers
+* **Am längsten im Bestand** — the ten slowest movers, by true listing age
+* **Standzeit** in every table is *Einstelldatum → weg*; only if an ad has no creation date it is the
+  first→last sighting distance
 
 **Departures are only counted as real when a complete snapshot proves they are gone** (see *Paging*
 above): a car missing from a page-1-only archive day may simply have slipped onto page 2, so those stay

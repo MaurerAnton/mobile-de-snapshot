@@ -204,6 +204,12 @@ Object.keys(LIFE).forEach(id => {
   L.gone = (i >= 0 && i + 1 < dates.length) ? dates[i + 1] : null;   // gone in that snapshot
 });
 const short = s => s ? s.slice(8) + '.' + s.slice(5, 7) + '.' : '';
+// mobile.de sends each ad's creation date — the real "how long is this online"
+const isoOf = ts => { const d = new Date(ts * 1000);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const longDate = ts => (!ts ? '—'
+  : new Date(ts * 1000).toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric'}));
+const ageOn = (ts, day) => (ts ? Math.round((Date.parse(day) - ts * 1000) / 864e5) : null);
 // a day whose page 2 we never saw (Wayback copies) cannot tell apart
 // "sold" from "slipped onto page 2"
 function complete(date){
@@ -329,7 +335,11 @@ let curIds = new Set();
 function lifeHtml(v, inCur){
   const L = LIFE[v.id];
   if (!L) return '';
-  let h = '<span class="tag life">dabei seit ' + short(L.first) + '</span>';
+  const age = ageOn(v.created, cur);
+  let h = v.created
+    ? '<span class="tag life" title="von mobile.de gemeldetes Einstelldatum">eingestellt ' + longDate(v.created)
+      + (age != null ? ' · ' + age + ' Tage' : '') + '</span>'
+    : '<span class="tag life">dabei seit ' + short(L.first) + '</span>';
   if (L.days > 1) h += '<span class="tag life">' + L.days + ' Snapshot-Tage</span>';
   if (inCur === false)
     h += '<span class="tag warn">zuletzt gesehen ' + short(L.last) + '</span>';
@@ -409,7 +419,8 @@ function render(){
 let sortKey = 'first', sortAsc = false;
 const COLS = [
   ['marke', 'Marke'], ['title', 'Fahrzeug'], ['reg', 'EZ'], ['mileage', 'km'], ['now', 'Preis jetzt'],
-  ['start', 'Preis Start'], ['first', 'dabei seit'], ['days', 'Tage'],
+  ['start', 'Preis Start'], ['created', 'eingestellt am'], ['age', 'Tage online'],
+  ['first', 'dabei seit'], ['days', 'Tage'],
   ['last', 'zuletzt gesehen'], ['gone', 'weg seit']
 ];
 const markeOf = t => {
@@ -422,6 +433,8 @@ function tableRows(){
     return {v, L, marke: markeOf(v.title),
       title: v.title || '', reg: v.first_reg || '', mileage: v.mileage_km || 0,
       now: v.price_eur || 0, start: (L.prices && L.prices[0]) ? L.prices[0][1] : (v.price_eur || 0),
+      created: isoOf(v.created) || '', age: ageOn(v.created, L.gone || dates[dates.length - 1]) || 0,
+      createdTs: v.created || 0,
       first: L.first || '', days: L.days || 0, last: L.last || '', gone: L.gone || ''};
   });
   rows.sort((a, b) => {
@@ -436,7 +449,8 @@ function csv(){
   const lines = [COLS.map(c => cell(c[1])).join(';')];
   tableRows().forEach(r => lines.push(COLS.map(c => {
     const k = c[0];
-    return cell(k === 'now' || k === 'start' || k === 'mileage' ? r[k] : (r[k] === '' ? '' : r[k]));
+    const val = k === 'created' ? (r.createdTs ? longDate(r.createdTs) : '') : r[k];
+    return cell(k === 'now' || k === 'start' || k === 'mileage' || k === 'age' ? val : (val === '' ? '' : val));
   }).join(';')));
   const blob = new Blob(['\ufeff' + lines.join('\r\n')], {type:'text/csv;charset=utf-8'});
   const a = document.createElement('a');
@@ -455,6 +469,11 @@ const median = xs => {
 };
 const bucket = p => p < 5000 ? 'unter 5.000' : p < 10000 ? '5.000–10.000' : p < 15000 ? '10.000–15.000'
   : p < 20000 ? '15.000–20.000' : p < 30000 ? '20.000–30.000' : 'über 30.000';
+// how long a car really stood online: mobile.de's creation date if we have it,
+// otherwise the distance between first and last sighting (a lower bound)
+const realAge = (r, until) => (r.createdTs
+  ? Math.round((Date.parse(until) - r.createdTs * 1000) / 864e5)
+  : span(r.first, until));
 
 // a car counts as *really* gone once a complete snapshot exists that does not
 // contain it; before that it may just have slipped onto page 2
@@ -475,9 +494,9 @@ function analyse(){
   const neu = rows.filter(r => !firstIds.has(r.v.id));
   const movers = rows.filter(r => r.start !== r.now);
   const dropSum = movers.reduce((a, r) => a + (r.now - r.start), 0);
-  const dwell = sicher.map(r => span(r.first, r.gone));
+  const dwell = sicher.map(r => realAge(r, r.gone));
   const soldValue = sicher.reduce((a, r) => a + (r.now || 0), 0);
-  const stillDays = rows.filter(r => !r.gone || refIds.has(r.v.id)).map(r => span(r.first, ref));
+  const stillDays = rows.filter(r => !r.gone || refIds.has(r.v.id)).map(r => realAge(r, ref));
   const incompleteDays = dates.filter(d => !complete(d));
 
   const kpi = (big, label, note) => '<div class="kpi"><b>' + big + '</b><span>' + label
@@ -492,15 +511,15 @@ function analyse(){
           (unsicher ? unsicher + ' weitere unsicher · ' : '')
           + (Math.round(sicher.length / Math.max(1, span(dates[0], ref)) * 7 * 10) / 10)
           + ' pro Woche')
-    + kpi(dwell.length ? median(dwell) + ' Tage' : '—', 'Ø Standzeit (Median)',
-          dwell.length ? 'kürzester ' + Math.min.apply(null, dwell) + ' · längster ' + Math.max.apply(null, dwell) + ' Tage' : 'noch kein gesicherter Abgang')
+    + kpi(dwell.length ? median(dwell) + ' Tage' : '—', 'Ø Standzeit der Abgänge',
+          dwell.length ? 'einstellen → weg, Median · kürzester ' + Math.min.apply(null, dwell)
+            + ' · längster ' + Math.max.apply(null, dwell) + ' Tage' : 'noch kein gesicherter Abgang')
     + kpi(money(soldValue), 'Wert der Abgänge', 'Summe der letzten Listenpreise')
     + kpi(movers.length, 'Preisbewegungen beobachtet',
           movers.length ? 'Summe ' + (dropSum > 0 ? '+' : dropSum < 0 ? '−' : '±')
             + money(Math.abs(dropSum)) : 'noch keine beobachtet')
     + kpi(stillDays.length ? median(stillDays) + ' Tage' : '—', 'Alter des Bestands (Median)',
-          'Standzeit der ' + stillDays.length + ' Fahrzeuge von ' + short(ref)
-          + ' — beobachtet, also mindestens')
+          'die ' + stillDays.length + ' Fahrzeuge vom ' + short(ref) + ' sind im Schnitt so lange inseriert')
     + '</div>';
 
   h += '<div class="blk"><h3>Bestandsentwicklung</h3>'
@@ -540,7 +559,7 @@ function analyse(){
   rows.forEach(r => {
     const b = by[r.marke] || (by[r.marke] = {n: 0, gone: 0, price: 0, dwell: []});
     b.n++; b.price += r.now || 0;
-    if (r.gone && !refIds.has(r.v.id)) { b.gone++; b.dwell.push(span(r.first, r.gone)); }
+    if (r.gone && !refIds.has(r.v.id)) { b.gone++; b.dwell.push(realAge(r, r.gone)); }
   });
   const brands = Object.keys(by).sort((a, b) => by[b].n - by[a].n);
   h += '<div class="blk"><h3>Marken</h3><table class="sub"><thead><tr><th>Marke</th>'
@@ -558,7 +577,7 @@ function analyse(){
     const k = bucket(r.now || 0);
     const b = pb[k] || (pb[k] = {n: 0, gone: 0, dwell: []});
     b.n++;
-    if (r.gone && !refIds.has(r.v.id)) { b.gone++; b.dwell.push(span(r.first, r.gone)); }
+    if (r.gone && !refIds.has(r.v.id)) { b.gone++; b.dwell.push(realAge(r, r.gone)); }
   });
   const order = ['unter 5.000', '5.000–10.000', '10.000–15.000', '15.000–20.000', '20.000–30.000', 'über 30.000'];
   h += '<div class="blk"><h3>Preisklassen</h3><table class="sub"><thead><tr><th>Klasse</th>'
@@ -573,19 +592,21 @@ function analyse(){
      + '</tbody></table></div>';
 
   // longest on the lot
-  const long = rows.slice().sort((a, b) => (b.days - a.days) || ((b.now || 0) - (a.now || 0))).slice(0, 10);
+  const long = rows.slice()
+    .sort((a, b) => realAge(b, b.gone || ref) - realAge(a, a.gone || ref)).slice(0, 10);
   h += '<div class="blk"><h3>Am längsten im Bestand</h3><table class="sub"><thead><tr><th>Fahrzeug</th>'
-     + '<th class="num">Preis</th><th>seit</th><th class="num">Tage beobachtet</th><th>Status</th></tr></thead><tbody>'
+     + '<th class="num">Preis</th><th>eingestellt</th><th class="num">Tage online</th><th>Status</th></tr></thead><tbody>'
      + long.map(r => '<tr' + (r.gone ? ' class="gone"' : '') + '><td class="wrap">' + esc(r.title) + '</td>'
-         + '<td class="num">' + money(r.now) + '</td><td>' + short(r.first) + '</td>'
-         + '<td class="num">' + span(r.first, r.gone || ref) + '</td>'
+         + '<td class="num">' + money(r.now) + '</td><td>'
+         + (r.createdTs ? longDate(r.createdTs) : short(r.first) + ' <small>(beobachtet)</small>') + '</td>'
+         + '<td class="num">' + realAge(r, r.gone || ref) + '</td>'
          + '<td>' + (r.gone ? 'weg seit ' + short(r.gone) : 'noch da') + '</td></tr>').join('')
      + '</tbody></table></div>';
 
   h += '<div class="legend">Alle Zahlen sind beobachtete Werte aus den täglichen Schnappschüssen — '
-     + '„Abgang" heißt: nicht mehr im Bestand, „Standzeit" ist der Abstand zwischen erster und letzter '
-     + 'Sichtung (bei Snapshot-Lücken also eine Untergrenze). Verkaufspreise sind nicht bekannt, '
-     + 'gerechnet wird mit den letzten Listenpreisen brutto.</div>';
+     + '„Abgang" heißt: nicht mehr im Bestand. „Standzeit" rechnet vom Einstelldatum, das mobile.de '
+     + 'für jede Anzeige mitliefert; nur wo das fehlt, ist es der Abstand zwischen erster und letzter '
+     + 'Sichtung. Verkaufspreise sind nicht bekannt, gerechnet wird mit den letzten Listenpreisen brutto.</div>';
   return h;
 }
 
@@ -646,6 +667,8 @@ function table(){
               + (r.now > r.start ? '+' : '−') + Math.abs(r.now - r.start).toLocaleString('de-DE') + ' €</span>'
             : '') + '</td>'
         + '<td>' + eur(r.start) + '</td>'
+        + '<td>' + (r.createdTs ? longDate(r.createdTs) : '—') + '</td>'
+        + '<td>' + (r.createdTs ? r.age + ' Tage' : '—') + '</td>'
         + '<td>' + short(r.first) + '</td>'
         + '<td>' + r.days + '</td>'
         + '<td>' + short(r.last) + '</td>'
