@@ -1,0 +1,13 @@
+# keep the scraped data out of the public repo unless you have the rights to publish it
+snapshots/
+cron.log
+
+# generated, but needed for GitHub Pages — force-add it manually:
+#   git add -f data.js
+data.js
+
+__pycache__/
+images/
+
+# wayback timestamps of the pictures — generated too
+wayback.json

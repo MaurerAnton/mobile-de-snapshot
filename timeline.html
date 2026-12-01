@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mobile.de snapshot — timeline</title>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<style>
+  :root{
+    --bg:#0f1115; --card:#171a21; --card2:#1e222b; --line:#2a2f3a;
+    --txt:#e6e8ee; --dim:#9aa3b2; --up:#e05252; --down:#3fb06a; --add:#4c8dff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);
+       font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  a{color:var(--add);text-decoration:none}
+  .wrap{max-width:1400px;margin:0 auto}
+  header{padding:18px 20px 12px;border-bottom:1px solid var(--line)}
+  h1{margin:0 0 4px;font-size:19px;font-weight:650;letter-spacing:.2px}
+  .meta{color:var(--dim);font-size:13px}
+  .meta span{margin-right:14px}
+  nav{display:flex;gap:6px;overflow-x:auto;padding:12px 20px;border-bottom:1px solid var(--line);
+      scrollbar-width:thin}
+  .day{flex:0 0 auto;padding:6px 11px;border:1px solid var(--line);border-radius:8px;
+       background:var(--card);cursor:pointer;font-size:13px;line-height:1.25;text-align:center;
+       white-space:nowrap}
+  .day:hover{border-color:#3d4657}
+  .day.on{background:var(--add);border-color:var(--add);color:#fff}
+  .day b{display:block;font-size:12px;font-weight:600}
+  .day i{font-style:normal;color:var(--dim);font-size:11px}
+  .day.on i{color:#dbe6ff}
+  .day em{font-style:normal;font-size:11px;margin-left:4px}
+  .day.on em{color:#fff}
+  main{padding:16px 20px 60px}
+  .bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+  .btn{background:var(--card);border:1px solid var(--line);color:var(--txt);
+       border-radius:7px;padding:5px 10px;cursor:pointer;font-size:13px;white-space:nowrap}
+  .btn:hover{border-color:#3d4657}
+  .btn.on{background:var(--card2);border-color:#4c8dff}
+  h2{font-size:15px;margin:18px 0 8px;font-weight:600;color:var(--dim);text-transform:uppercase;
+     letter-spacing:.6px;font-size:12px}
+  .grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(330px,1fr))}
+  .v{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;
+     display:flex;gap:11px;align-items:flex-start;overflow:hidden}
+  .v:hover{border-color:#3d4657}
+  .v.new{border-color:#2f5aa8}
+  .v .thumb{width:140px;height:105px;flex:0 0 140px;border-radius:7px;object-fit:cover;
+            background:#22262f;cursor:zoom-in;display:block}
+  .v.nopic .thumb{display:flex;align-items:center;justify-content:center;color:var(--dim);
+            font-size:11px;cursor:default;text-align:center}
+  #lb{position:fixed;inset:0;background:rgba(6,8,12,.92);display:none;z-index:50;
+      flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px}
+  #lb.on{display:flex}
+  #lbimg{max-width:96vw;max-height:78vh;border-radius:8px;background:#111}
+  #lbcap{color:var(--dim);font-size:13px;text-align:center}
+  #lbthumbs{display:flex;gap:6px;overflow-x:auto;max-width:96vw}
+  #lbthumbs img{height:52px;width:70px;object-fit:cover;border-radius:5px;cursor:pointer;opacity:.6}
+  #lbthumbs img.on,#lbthumbs img:hover{opacity:1;outline:2px solid var(--add)}
+  .v .body{min-width:0;flex:1}
+  .t{font-weight:600;font-size:14px;margin-bottom:3px;
+     display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+     overflow-wrap:anywhere}
+  .p{font-size:16px;font-weight:700;margin-bottom:3px;overflow-wrap:anywhere}
+  .specs{color:var(--dim);font-size:12.5px;display:flex;flex-wrap:wrap;gap:2px 10px}
+  .tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:5px;margin-left:6px;
+       vertical-align:1px;white-space:nowrap}
+  .tagbar{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+  .tagbar .tag{margin-left:0}
+  .tag.add{background:#17305c;color:#a8c8ff}
+  .tag.up{background:#3a1b1b;color:#ffb3b3}
+  .tag.down{background:#12301f;color:#a7e6bf}
+  .empty{color:var(--dim);font-size:13px;padding:6px 0}
+  footer{color:var(--dim);font-size:12px;padding:0 20px 30px}
+  code{background:var(--card);padding:1px 5px;border-radius:4px;font-size:12px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <h1 id="name">…</h1>
+    <div class="meta" id="meta"></div>
+  </div>
+</header>
+
+<nav id="nav"></nav>
+
+<main>
+  <div class="wrap">
+  <div class="bar">
+    <button class="btn" id="prev">◀ neuer</button>
+    <button class="btn" id="next">älter ▶</button>
+    <span class="meta" id="counts"></span>
+    <span style="flex:1"></span>
+    <button class="btn on" data-f="all">Alle</button>
+    <button class="btn" data-f="added">Neu +</button>
+    <button class="btn" data-f="removed">Verkauft −</button>
+    <button class="btn" data-f="changed">Geändert ~</button>
+  </div>
+  <div id="out"></div>
+  </div>
+
+  <div id="lb"><img id="lbimg" src="" alt=""><div id="lbcap"></div><div id="lbthumbs"></div></div>
+</main>
+
+<footer>
+  <div class="wrap">Diff-Ansicht von <code>mobile-de-snapshot</code> — täglich per cron gesichert,
+  ohne Browser &amp; ohne API-Key.</div>
+</footer>
+
+<script src="data.js"></script>
+<script>
+const D = window.MOBILE_DE || {dealer:{}, days:{}, index:[]};
+const dates = Object.keys(D.days || {}).sort();          // ascending
+if (!dates.length) { document.getElementById('out').innerHTML = '<p class="empty">Noch keine Snapshots.</p>'; }
+
+const dealer = D.dealer || {};
+document.title = (dealer.name || 'mobile.de') + ' — snapshot timeline';
+document.getElementById('name').textContent = dealer.name || 'Unbekannter Händler';
+document.getElementById('meta').innerHTML = [
+  [dealer.street, dealer.postal, dealer.city].filter(Boolean).join(' '),
+  dealer.phone && '☎ ' + dealer.phone,
+  dealer.rating && '★ ' + dealer.rating + ' (' + dealer.reviews + ')',
+  dealer.url && '<a href="' + dealer.url + '">mobile.de Seite</a>',
+  dates.length + ' Tage archiviert'
+].filter(Boolean).map(s => '<span>' + s + '</span>').join('');
+
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const eur = n => n == null ? '—' : n.toLocaleString('de-DE') + ' €';
+const km  = n => n == null ? '—' : n.toLocaleString('de-DE') + ' km';
+// web/<ts>id_/<url> -> normal wayback replay page
+const replayUrl = u => u.replace('id_/', '/');
+
+function normDay(date){
+  const v = (D.days[date] && D.days[date].vehicles) || [];
+  const m = {};
+  v.forEach(x => m[x.id] = x);
+  return m;
+}
+
+// diff of a day against the previous day
+function diff(date){
+  const i = dates.indexOf(date);
+  const cur = normDay(date);
+  const prev = i > 0 ? normDay(dates[i-1]) : {};
+  const added = [], removed = [], changed = [];
+  Object.keys(cur).forEach(id => {
+    if (!(id in prev)) added.push(cur[id]);
+    else {
+      const a = prev[id], b = cur[id];
+      const d = {};
+      if (a.price_eur !== b.price_eur) d.price = [a.price_eur, b.price_eur];
+      if (a.mileage_km !== b.mileage_km) d.mileage = [a.mileage_km, b.mileage_km];
+      if (a.first_reg !== b.first_reg) d.reg = [a.first_reg, b.first_reg];
+      if (Object.keys(d).length) changed.push(Object.assign({}, b, {_d:d}));
+    }
+  });
+  Object.keys(prev).forEach(id => { if (!(id in cur)) removed.push(prev[id]); });
+  return {cur, prev, added, removed, changed,
+          all:Object.keys(cur).map(k => cur[k]).sort((a,b) => (b.price_eur||0)-(a.price_eur||0))};
+}
+
+// timeline chips
+const nav = document.getElementById('nav');
+nav.innerHTML = dates.slice().reverse().map(d => {
+  const i = dates.indexOf(d);
+  const cnt = (D.days[d].count != null) ? D.days[d].count : (D.days[d].vehicles||[]).length;
+  const srcDay = (D.days[d] || {}).source || '';
+  const tip = srcDay.includes('web.archive.org') ? 'Wayback-Kopie' : 'live von mobile.de';
+  let marks = '';
+  if (i > 0) {
+    const x = diff(d);
+    marks = (x.added.length ? '<em style="color:var(--add)">+' + x.added.length + '</em>' : '') +
+            (x.removed.length ? '<em style="color:var(--down)">−' + x.removed.length + '</em>' : '');
+  } else marks = '<em style="color:var(--dim)">start</em>';
+  return '<div class="day" data-d="' + d + '" title="' + tip + '"><b>' + d.slice(8) + '.' + d.slice(5,7) + '</b>'
+       + '<i>' + cnt + '</i>' + marks + (tip === 'Wayback-Kopie' ? '<em style="color:var(--dim)">wb</em>' : '')
+       + '</div>';
+}).join('');
+
+let filter = 'all', cur = dates[dates.length-1];
+
+const LOCAL = window.MOBILE_DE && window.MOBILE_DE.local === true;
+const IMG = LOCAL ? "images/" : "https://img.classistatic.de/api/v1/mo-prod/images/";
+const REMOTE = "https://img.classistatic.de/api/v1/mo-prod/images/";
+// picture id -> wayback timestamp, filled by `mobile-de-snapshot.py --wayback`
+const WB = (window.MOBILE_DE && window.MOBILE_DE.wb) || {};
+const wbUrl = (pid, big) => "https://web.archive.org/web/" + WB[pid] + "id_/"
+  + REMOTE + pid + "?rule=" + (big ? "mo-1600.jpg" : "mo-640.jpg");
+const photoUrl = (pid, big) => IMG + pid
+  + (LOCAL ? ".jpg" : "?rule=" + (big ? "mo-1600.jpg" : "mo-640.jpg"));
+
+// local copy missing -> wayback -> mobile.de once -> placeholder
+function imgFallback(el){
+  const p = el.dataset.p, big = el.dataset.big === '1';
+  if (WB[p] && el.dataset.tried !== 'wb'){ el.dataset.tried = 'wb'; el.src = wbUrl(p, big); return; }
+  if (el.dataset.tried !== 'remote'){ el.dataset.tried = 'remote'; el.src = REMOTE + p + '?rule=mo-640.jpg'; return; }
+  const box = document.createElement('div');
+  box.className = 'thumb'; box.textContent = 'Bild fehlt';
+  el.parentNode.replaceChild(box, el);
+}
+
+function card(v, tag){
+  const p0 = (v.photos && v.photos[0]) || null;
+  const img = p0 ? '<img class="thumb" loading="lazy" src="' + esc(photoUrl(p0)) + '" alt="" data-i="'
+                 + esc(v.id) + '" data-p="' + esc(p0) + '" onerror="imgFallback(this)">'
+                 : '<div class="thumb">kein Bild</div>';
+  const specs = [km(v.mileage_km), v.first_reg, v.power, v.fuel, v.transmission]
+    .filter(x => x && x !== '—').map(s => '<span>' + esc(s) + '</span>').join('');
+  return '<div class="v' + (tag ? ' ' + tag : '') + (p0 ? '' : ' nopic') + '">' + img +
+    '<div class="body"><div class="t">' + esc(v.title) + '</div>' +
+    '<div class="p">' + eur(v.price_eur) + (v.net_eur ? ' <small style="color:var(--dim);font-weight:400">netto ' + eur(Math.round(v.net_eur)) + '</small>' : '') + '</div>' +
+    '<div class="specs">' + specs + '</div>' +
+    '<div class="tagbar">' + tagHtml(v) + (v.images ? '<span class="tag" style="background:#22262f;color:var(--dim)">🖼 ' + v.images + '</span>' : '') + '</div>' +
+    '</div></div>';
+}
+function tagHtml(v){
+  if (!v._d) return '';
+  let h = '';
+  if (v._d.price){
+    const [a,b] = v._d.price, up = b > a;
+    h += '<span class="tag ' + (up?'up':'down') + '">' + (up?'▲':'▼') + ' '
+       + Math.abs(b-a).toLocaleString('de-DE') + ' €</span>';
+  }
+  if (v._d.mileage) h += '<span class="tag add">km ' + km(v._d.mileage[0]) + ' → ' + km(v._d.mileage[1]) + '</span>';
+  if (v._d.reg)     h += '<span class="tag add">EZ ' + esc(v._d.reg[0]) + ' → ' + esc(v._d.reg[1]) + '</span>';
+  return h;
+}
+
+function render(){
+  document.querySelectorAll('.day').forEach(e => e.classList.toggle('on', e.dataset.d === cur));
+  const x = diff(cur);
+  const src = (D.days[cur] || {}).source || dealer.url || '';
+  const isWb = src.includes('web.archive.org');
+  const wbTs = isWb && (src.match(/(\d{14})/) || [])[1];
+  const srcHtml = src
+    ? '<a href="' + esc(replayUrl(src)) + '" target="_blank" rel="noopener">'
+      + (isWb ? 'Wayback-Kopie ' + (wbTs ? wbTs.slice(6,8) + '.' + wbTs.slice(4,6) + '.' + wbTs.slice(0,4)
+                                         + ' ' + wbTs.slice(8,10) + ':' + wbTs.slice(10,12) : '')
+              : 'live von mobile.de')
+      + '</a>'
+    : '';
+  document.getElementById('counts').innerHTML =
+    '<b>' + cur + '</b> · ' + x.all.length + ' Fahrzeuge · '
+    + '<span style="color:var(--add)">+' + x.added.length + '</span> '
+    + '<span style="color:var(--down)">−' + x.removed.length + '</span> '
+    + '<span style="color:#c9a13a">~' + x.changed.length + '</span>'
+    + (srcHtml ? ' &nbsp;·&nbsp; Quelle: ' + srcHtml : '');
+
+  const first = cur === dates[0];
+  let html = '';
+  if (filter === 'all' || filter === 'added')
+    html += sec('Neu im Bestand' + (first ? ' (Startbestand)' : ''), x.added.map(v => card(v,'new')));
+  if (filter === 'all' || filter === 'changed')
+    html += sec('Geändert', x.changed.map(v => card(v)));
+  if (filter === 'all' || filter === 'removed')
+    html += sec('Nicht mehr da', x.removed.map(v => card(v)));
+  if (filter === 'all')
+    html += sec('Ganzer Bestand', x.all.map(v => card(v)));
+  document.getElementById('out').innerHTML = html;
+  if (location.hash.slice(1) !== cur) history.replaceState(null,'','#' + cur);
+}
+function sec(title, cards){
+  if (!cards.length) return '<h2>' + title + '</h2><div class="empty">— nichts —</div>';
+  return '<h2>' + title + ' · ' + cards.length + '</h2><div class="grid">' + cards.join('') + '</div>';
+}
+
+function go(date){
+  if (!dates.includes(date)) return;
+  cur = date; render();
+  nav.querySelector('.day.on') && nav.querySelector('.day.on').scrollIntoView({block:'nearest',inline:'center'});
+}
+nav.addEventListener('click', e => {
+  const el = e.target.closest('.day'); if (el) go(el.dataset.d);
+});
+document.getElementById('prev').onclick = () => go(dates[dates.indexOf(cur)+1] || cur);
+document.getElementById('next').onclick = () => go(dates[dates.indexOf(cur)-1] || cur);
+document.querySelectorAll('.btn[data-f]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.btn[data-f]').forEach(x => x.classList.remove('on'));
+  b.classList.add('on'); filter = b.dataset.f; render();
+});
+document.addEventListener('keydown', e => {
+  if (lb.classList.contains('on')) return;              // lightbox owns the arrows
+  if (e.key === 'ArrowRight') document.getElementById('prev').click();
+  if (e.key === 'ArrowLeft')  document.getElementById('next').click();
+});
+
+// ---- picture lightbox -------------------------------------------------
+const byId = {};
+Object.keys(D.days || {}).forEach(d => (D.days[d].vehicles || []).forEach(v => byId[v.id] = v));
+
+let lbPhotos = [], lbIdx = 0, lbTitle = '';
+const lb = document.getElementById('lb');
+
+function showLb(){
+  lb.classList.add('on');
+  document.getElementById('lbimg').src = photoUrl(lbPhotos[lbIdx], true);
+  document.getElementById('lbcap').textContent = lbTitle + '  ·  ' + (lbIdx + 1) + '/' + lbPhotos.length
+    + '  ·  ' + (esc(lbPhotos[lbIdx] || ''));
+  document.getElementById('lbthumbs').innerHTML = lbPhotos.map((p, i) =>
+    '<img src="' + esc(photoUrl(p)) + '" data-i="' + i + '" class="' + (i === lbIdx ? 'on' : '') + '">').join('');
+}
+function openLb(vid){
+  const v = byId[vid];
+  if (!v || !v.photos || !v.photos.length) return;
+  lbPhotos = v.photos; lbIdx = 0; lbTitle = v.title;
+  showLb();
+}
+document.getElementById('out').addEventListener('click', e => {
+  const im = e.target.closest && e.target.closest('img.thumb');
+  if (im) openLb(im.dataset.i);
+  const th = e.target.closest && e.target.closest('#lbthumbs img');
+  if (th) { lbIdx = +th.dataset.i; showLb(); }
+});
+lb.addEventListener('click', e => { if (e.target === lb) lb.classList.remove('on'); });
+document.addEventListener('keydown', e => {
+  if (!lb.classList.contains('on')) return;
+  if (e.key === 'Escape') lb.classList.remove('on');
+  if (e.key === 'ArrowRight' && lbPhotos.length) { lbIdx = (lbIdx + 1) % lbPhotos.length; showLb(); }
+  if (e.key === 'ArrowLeft'  && lbPhotos.length) { lbIdx = (lbIdx - 1 + lbPhotos.length) % lbPhotos.length; showLb(); }
+});
+
+go(location.hash.slice(1) || dates[dates.length-1]);
+</script>
+</body>
+</html>

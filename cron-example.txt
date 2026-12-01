@@ -1,0 +1,6 @@
+# daily 04:17 — one snapshot per day, the filename is the date
+# either put the dealer in the command:
+# 17 4 * * * cd /path/to/mobile-de-snapshot && /usr/bin/python3 mobile-de-snapshot.py SOMEDEALER >> cron.log 2>&1
+# or export it once above the line (nothing private ever lands in a committed file):
+MOBILE_DE_DEALER=...
+17 4 * * * cd /path/to/mobile-de-snapshot && /usr/bin/python3 mobile-de-snapshot.py >> cron.log 2>&1
