@@ -112,7 +112,7 @@ ALL_PROXY=socks5h://127.0.0.1:40000 python3 mobile-de-snapshot.py --dry-run
 * horizontal day strip (newest left) with `+ neu` / `− verkauft` badges
 * per day: **Neu im Bestand**, **Geändert**, **Nicht mehr da**, **Ganzer Bestand**
 * price changes get a ▲ / ▼ delta badge, mileage and first-registration changes too
-* filters: Alle / Neu / Verkauft / Geändert / **Tabelle**
+* filters: Alle / Neu / Verkauft / Geändert / **Auswertung** / **Tabelle**
 * `#2026-12-01` permalink in the URL, ← → arrow keys to walk through days
 * light background by default, the ◐ button switches to dark (remembered per browser)
 
@@ -125,6 +125,26 @@ Every car gets its own little history across all snapshots:
   about to leave
 * **zuletzt gesehen TT.MM.** — on a car in the *Nicht mehr da* section
 * **▲ 500 € seit 27.10.** — total price move since it appeared
+
+### Auswertung
+
+The business view. Everything is computed in the browser from the snapshots, nothing is invented:
+
+* **key figures** — stock at the newest complete day with its list value and average price, how many
+  cars were newly taken in, confirmed departures (per week), median time on the lot, the list value of
+  everything that went away, how many price moves there were and in which direction, and the median
+  age of today's stock
+* **Bestandsentwicklung** — line chart of the stock per day with blue bars above the axis for arrivals
+  and green bars below for departures; a yellow dot marks a day we only have page 1 of
+* **Tagebuch** — every day with stock, `+`, `−`, `~`, total list value and whether it is complete
+* **Marken** and **Preisklassen** — how many were seen, how many went away, average price, median time
+  on the lot
+* **Am längsten im Bestand** — the ten slowest movers
+
+**Departures are only counted as real when a complete snapshot proves they are gone** (see *Paging*
+above): a car missing from a page-1-only archive day may simply have slipped onto page 2, so those stay
+in the "weitere unsicher" note. *Standzeit*/"Alter" is the distance between first and last sighting, so
+with gaps between snapshots it is a lower bound. Sale prices are unknown — everything is list price.
 
 ### Tabelle
 

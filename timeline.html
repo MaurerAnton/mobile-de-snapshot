@@ -66,7 +66,18 @@
      color:var(--dim);cursor:pointer}
   th:hover{color:var(--txt)}
   td.wrap{white-space:normal;max-width:420px;overflow-wrap:anywhere}
-  tr.gone td{color:var(--dim)}
+  .kpis{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 14px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 13px;min-width:158px;flex:1 1 158px}
+  .kpi b{display:block;font-size:20px;line-height:1.25;font-weight:650}
+  .kpi span{display:block;color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.5px;margin-top:2px}
+  .kpi small{display:block;color:var(--dim);font-size:11.5px;margin-top:3px}
+  .chart{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 4px 4px;margin:0 0 16px;overflow-x:auto}
+  .chart svg{display:block}
+  .blk{margin:0 0 20px}
+  .blk h3{margin:0 0 6px;font-size:13px;font-weight:650;letter-spacing:.2px}
+  .blk .legend{margin:0 0 6px}
+  td.num,th.num{text-align:right}
+  table.sub{font-size:12.5px}
   tr:hover td{background:var(--card2)}
   .v .thumb{width:140px;height:105px;flex:0 0 140px;border-radius:7px;object-fit:cover;
             background:var(--card2);cursor:zoom-in;display:block}
@@ -126,6 +137,7 @@
     <button class="btn" data-f="added">Neu +</button>
     <button class="btn" data-f="removed">Verkauft −</button>
     <button class="btn" data-f="changed">Geändert ~</button>
+    <button class="btn" data-f="analyse">Auswertung</button>
     <button class="btn" data-f="table">Tabelle</button>
     <button class="btn" id="theme" title="hell/dunkel">◐</button>
   </div>
@@ -381,6 +393,7 @@ function render(){
   const first = cur === dates[0];
   let html = warn;
   if (filter === 'table'){ document.getElementById('out').innerHTML = table(); return; }
+  if (filter === 'analyse'){ document.getElementById('out').innerHTML = analyse(); return; }
   if (filter === 'all' || filter === 'added')
     html += sec('Neu im Bestand' + (first ? ' (Startbestand)' : ''), x.added.map(v => card(v,'new')));
   if (filter === 'all' || filter === 'changed')
@@ -431,6 +444,190 @@ function csv(){
   a.download = 'mobile-de-' + cur + '.csv';
   document.body.appendChild(a); a.click(); a.remove();
 }
+// ---- business view: what is actually happening in this dealership -------
+const money = n => (n == null ? '—' : Math.round(n).toLocaleString('de-DE') + ' €');
+const span = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);   // days
+const median = xs => {
+  const s = xs.slice().sort((a, b) => a - b);
+  if (!s.length) return 0;
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2);
+};
+const bucket = p => p < 5000 ? 'unter 5.000' : p < 10000 ? '5.000–10.000' : p < 15000 ? '10.000–15.000'
+  : p < 20000 ? '15.000–20.000' : p < 30000 ? '20.000–30.000' : 'über 30.000';
+
+// a car counts as *really* gone once a complete snapshot exists that does not
+// contain it; before that it may just have slipped onto page 2
+function newestComplete(){
+  const c = dates.filter(complete);
+  return c.length ? c[c.length - 1] : '';
+}
+
+function analyse(){
+  const rows = tableRows();
+  const ref = newestComplete() || dates[dates.length - 1];
+  const refIds = new Set((D.days[ref].vehicles || []).map(v => v.id));
+  const firstIds = new Set((D.days[dates[0]].vehicles || []).map(v => v.id));
+  const gone = rows.filter(r => r.gone);
+  const sicher = gone.filter(r => !refIds.has(r.v.id));
+  const unsicher = gone.length - sicher.length;
+  const stock = (D.days[ref].vehicles || []).reduce((a, v) => a + (v.price_eur || 0), 0);
+  const neu = rows.filter(r => !firstIds.has(r.v.id));
+  const movers = rows.filter(r => r.start !== r.now);
+  const dropSum = movers.reduce((a, r) => a + (r.now - r.start), 0);
+  const dwell = sicher.map(r => span(r.first, r.gone));
+  const soldValue = sicher.reduce((a, r) => a + (r.now || 0), 0);
+  const stillDays = rows.filter(r => !r.gone || refIds.has(r.v.id)).map(r => span(r.first, ref));
+  const incompleteDays = dates.filter(d => !complete(d));
+
+  const kpi = (big, label, note) => '<div class="kpi"><b>' + big + '</b><span>' + label
+    + '</span>' + (note ? '<small>' + note + '</small>' : '') + '</div>';
+
+  let h = '<div class="kpis">'
+    + kpi((D.days[ref].vehicles || []).length, 'Bestand am ' + short(ref) + '·' + ref.slice(0, 4),
+          'Listenwert ' + money(stock) + ' · Ø ' + money(stock / ((D.days[ref].vehicles || []).length || 1)))
+    + kpi(neu.length, 'Neu aufgenommen', 'seit ' + short(dates[0]) + dates[0].slice(0, 4)
+          + ' · Liste war ' + firstIds.size + ' Fahrzeuge')
+    + kpi(sicher.length, 'Abgänge gesichert',
+          (unsicher ? unsicher + ' weitere unsicher · ' : '')
+          + (Math.round(sicher.length / Math.max(1, span(dates[0], ref)) * 7 * 10) / 10)
+          + ' pro Woche')
+    + kpi(dwell.length ? median(dwell) + ' Tage' : '—', 'Ø Standzeit (Median)',
+          dwell.length ? 'kürzester ' + Math.min.apply(null, dwell) + ' · längster ' + Math.max.apply(null, dwell) + ' Tage' : 'noch kein gesicherter Abgang')
+    + kpi(money(soldValue), 'Wert der Abgänge', 'Summe der letzten Listenpreise')
+    + kpi(movers.length, 'Preisbewegungen beobachtet',
+          movers.length ? 'Summe ' + (dropSum > 0 ? '+' : dropSum < 0 ? '−' : '±')
+            + money(Math.abs(dropSum)) : 'noch keine beobachtet')
+    + kpi(stillDays.length ? median(stillDays) + ' Tage' : '—', 'Alter des Bestands (Median)',
+          'Standzeit der ' + stillDays.length + ' Fahrzeuge von ' + short(ref)
+          + ' — beobachtet, also mindestens')
+    + '</div>';
+
+  h += '<div class="blk"><h3>Bestandsentwicklung</h3>'
+     + '<div class="legend">Linie = Fahrzeuge im Bestand · Balken oben: <b style="color:var(--add)">Zugang</b>'
+     + ' · Balken unten: <b style="color:var(--down)">Abgang</b> · <b style="color:var(--warn)">gelber Punkt</b>'
+     + ' = nur erste Seite erfasst</div>'
+     + chart() + '</div>';
+
+  if (incompleteDays.length)
+    h += '<div class="legend" style="color:var(--warn)">Hinweis: '
+      + incompleteDays.length + ' von ' + dates.length + ' Tagen stammen aus dem Web-Archiv und enthalten '
+      + 'nur die erste Seite (20 von mehr). Deren Zu- und Abgänge können auch ein Seitenwechsel sein — '
+      + 'deshalb zählt „Abgänge gesichert" nur Fahrzeuge, die im vollständigen Bestand vom '
+      + short(ref) + ' fehlen.</div>';
+
+  // per-day log
+  h += '<div class="blk"><h3>Tagebuch</h3><table class="sub"><thead><tr>'
+     + '<th>Tag</th><th class="num">Bestand</th><th class="num">+</th><th class="num">−</th>'
+     + '<th class="num">~</th><th class="num">Listenwert</th><th>Quelle</th></tr></thead><tbody>'
+     + dates.slice().reverse().map(d => {
+         const day = D.days[d] || {}, vs = day.vehicles || [];
+         const x = diff(d);
+         const w = vs.reduce((a, v) => a + (v.price_eur || 0), 0);
+         const src = (D.index || []).find(r => r.date === d) || {};
+         return '<tr' + (complete(d) ? '' : ' class="gone"') + '><td>' + short(d) + d.slice(0, 4) + '</td>'
+           + '<td class="num">' + vs.length + '</td>'
+           + '<td class="num" style="color:var(--add)">' + (d === dates[0] ? '—' : '+' + src.added) + '</td>'
+           + '<td class="num" style="color:var(--down)">' + (d === dates[0] ? '—' : '−' + src.removed) + '</td>'
+           + '<td class="num">' + src.changes + '</td>'
+           + '<td class="num">' + money(w) + '</td>'
+           + '<td>' + (complete(d) ? 'vollständig' : 'nur Seite 1') + '</td></tr>';
+       }).join('')
+     + '</tbody></table></div>';
+
+  // brands
+  const by = {};
+  rows.forEach(r => {
+    const b = by[r.marke] || (by[r.marke] = {n: 0, gone: 0, price: 0, dwell: []});
+    b.n++; b.price += r.now || 0;
+    if (r.gone && !refIds.has(r.v.id)) { b.gone++; b.dwell.push(span(r.first, r.gone)); }
+  });
+  const brands = Object.keys(by).sort((a, b) => by[b].n - by[a].n);
+  h += '<div class="blk"><h3>Marken</h3><table class="sub"><thead><tr><th>Marke</th>'
+     + '<th class="num">gesehen</th><th class="num">abgegangen</th><th class="num">Ø Preis</th>'
+     + '<th class="num">Ø Standzeit</th></tr></thead><tbody>'
+     + brands.map(m => '<tr><td>' + esc(m) + '</td><td class="num">' + by[m].n + '</td>'
+         + '<td class="num">' + by[m].gone + '</td>'
+         + '<td class="num">' + money(by[m].price / by[m].n) + '</td>'
+         + '<td class="num">' + (by[m].dwell.length ? median(by[m].dwell) + ' Tage' : '—') + '</td></tr>').join('')
+     + '</tbody></table></div>';
+
+  // price classes
+  const pb = {};
+  rows.forEach(r => {
+    const k = bucket(r.now || 0);
+    const b = pb[k] || (pb[k] = {n: 0, gone: 0, dwell: []});
+    b.n++;
+    if (r.gone && !refIds.has(r.v.id)) { b.gone++; b.dwell.push(span(r.first, r.gone)); }
+  });
+  const order = ['unter 5.000', '5.000–10.000', '10.000–15.000', '15.000–20.000', '20.000–30.000', 'über 30.000'];
+  h += '<div class="blk"><h3>Preisklassen</h3><table class="sub"><thead><tr><th>Klasse</th>'
+     + '<th class="num">gesehen</th><th class="num">am ' + short(ref) + '</th><th class="num">abgegangen</th>'
+     + '<th class="num">Ø Standzeit</th></tr></thead><tbody>'
+     + order.filter(k => pb[k]).map(k => {
+         const nowCount = (D.days[ref].vehicles || []).filter(v => bucket(v.price_eur || 0) === k).length;
+         return '<tr><td>' + k + '</td><td class="num">' + pb[k].n + '</td><td class="num">' + nowCount + '</td>'
+           + '<td class="num">' + pb[k].gone + '</td>'
+           + '<td class="num">' + (pb[k].dwell.length ? median(pb[k].dwell) + ' Tage' : '—') + '</td></tr>';
+       }).join('')
+     + '</tbody></table></div>';
+
+  // longest on the lot
+  const long = rows.slice().sort((a, b) => (b.days - a.days) || ((b.now || 0) - (a.now || 0))).slice(0, 10);
+  h += '<div class="blk"><h3>Am längsten im Bestand</h3><table class="sub"><thead><tr><th>Fahrzeug</th>'
+     + '<th class="num">Preis</th><th>seit</th><th class="num">Tage beobachtet</th><th>Status</th></tr></thead><tbody>'
+     + long.map(r => '<tr' + (r.gone ? ' class="gone"' : '') + '><td class="wrap">' + esc(r.title) + '</td>'
+         + '<td class="num">' + money(r.now) + '</td><td>' + short(r.first) + '</td>'
+         + '<td class="num">' + span(r.first, r.gone || ref) + '</td>'
+         + '<td>' + (r.gone ? 'weg seit ' + short(r.gone) : 'noch da') + '</td></tr>').join('')
+     + '</tbody></table></div>';
+
+  h += '<div class="legend">Alle Zahlen sind beobachtete Werte aus den täglichen Schnappschüssen — '
+     + '„Abgang" heißt: nicht mehr im Bestand, „Standzeit" ist der Abstand zwischen erster und letzter '
+     + 'Sichtung (bei Snapshot-Lücken also eine Untergrenze). Verkaufspreise sind nicht bekannt, '
+     + 'gerechnet wird mit den letzten Listenpreisen brutto.</div>';
+  return h;
+}
+
+function chart(){
+  const idx = {};
+  (D.index || []).forEach(r => idx[r.date] = r);
+  const n = dates.length, step = n > 1 ? 46 : 0;
+  const W = 70 + step * (n - 1), H = 200, top = 16, bot = 46;
+  const counts = dates.map(d => ((D.days[d] || {}).vehicles || []).length);
+  const max = Math.max.apply(null, counts) + 2, min = Math.max(0, Math.min.apply(null, counts) - 2);
+  const y = c => top + (H - top - bot) * (1 - (c - min) / ((max - min) || 1));
+  const x = i => 34 + step * i;
+  const pts = counts.map((c, i) => x(i) + ',' + y(c)).join(' ');
+  let bars = '';
+  dates.forEach((d, i) => {
+    const r = idx[d] || {}, base = H - bot;
+    if (r.added) bars += '<rect x="' + (x(i) - 7) + '" y="' + (base - Math.min(18, r.added * 6))
+      + '" width="6" height="' + Math.min(18, r.added * 6) + '" fill="var(--add)"/>';
+    if (r.removed) bars += '<rect x="' + (x(i) + 1) + '" y="' + base + '" width="6" height="'
+      + Math.min(18, r.removed * 6) + '" fill="var(--down)"/>';
+    if (!complete(d)) bars += '<circle cx="' + x(i) + '" cy="' + (y(counts[i]) - 9)
+      + '" r="2.5" fill="var(--warn)"/>';
+  });
+  const labels = dates.map((d, i) => {
+    if (n > 12 && i % 2) return '';
+    return '<text x="' + x(i) + '" y="' + (H - 28) + '" text-anchor="middle" font-size="9.5" '
+      + 'fill="var(--dim)">' + d.slice(8) + '.' + d.slice(5, 7) + '</text>';
+  }).join('');
+  const grid = [min, Math.round((min + max) / 2), max].map(c =>
+    '<line x1="30" x2="' + (W - 8) + '" y1="' + y(c) + '" y2="' + y(c) + '" stroke="var(--line)"/>'
+    + '<text x="26" y="' + (y(c) + 3) + '" text-anchor="end" font-size="9.5" fill="var(--dim)">' + c + '</text>').join('');
+  const dots = counts.map((c, i) => '<circle cx="' + x(i) + '" cy="' + y(c) + '" r="3" fill="var(--add)">'
+    + '<title>' + dates[i] + ': ' + c + ' Fahrzeuge</title></circle>').join('');
+  return '<div class="chart"><svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">'
+    + grid
+    + '<polyline points="' + pts + '" fill="none" stroke="var(--add)" stroke-width="2"/>'
+    + bars + dots + labels
+    + '<text x="' + (W - 8) + '" y="' + (H - 8) + '" text-anchor="end" font-size="9.5" fill="var(--dim)">'
+    + 'blau oben = Zugang · grün unten = Abgang · gelber Punkt = nur Seite 1 erfasst</text>'
+    + '</svg></div>';
+}
+
 function table(){
   const rows = tableRows();
   return '<div class="legend" style="margin:0 0 8px">'
