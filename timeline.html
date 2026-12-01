@@ -7,8 +7,15 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <style>
   :root{
-    --bg:#0f1115; --card:#171a21; --card2:#1e222b; --line:#2a2f3a;
+    /* light is the default — a dark page was the first complaint */
+    --bg:#f6f7f9; --card:#fff; --card2:#eef1f6; --line:#dbe0e8; --hover:#b9c2d0;
+    --txt:#1b1f27; --dim:#68707e; --up:#c0392b; --down:#1e8e4a; --add:#1f6feb;
+    --warn:#a8591a; --chip:#e7effd; --chipl:#fdeaea; --chipd:#e6f6ec;
+  }
+  body.dark{
+    --bg:#0f1115; --card:#171a21; --card2:#1e222b; --line:#2a2f3a; --hover:#3d4657;
     --txt:#e6e8ee; --dim:#9aa3b2; --up:#e05252; --down:#3fb06a; --add:#4c8dff;
+    --warn:#e0a55c; --chip:#17305c; --chipl:#3a1b1b; --chipd:#12301f;
   }
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--txt);
@@ -21,10 +28,17 @@
   .meta span{margin-right:14px}
   nav{display:flex;gap:6px;overflow-x:auto;padding:12px 20px;border-bottom:1px solid var(--line);
       scrollbar-width:thin}
+  nav.months{gap:8px;padding:10px 20px 0}
+  .mon{flex:0 0 auto;padding:5px 12px;border:1px solid var(--line);border-radius:20px;
+       background:var(--card);cursor:pointer;font-size:13px;white-space:nowrap}
+  .mon:hover{border-color:var(--hover)}
+  .mon.on{background:var(--add);border-color:var(--add);color:#fff}
+  .mon i{font-style:normal;color:var(--dim);font-size:11px;margin-left:5px}
+  .mon.on i{color:#dbe6ff}
   .day{flex:0 0 auto;padding:6px 11px;border:1px solid var(--line);border-radius:8px;
        background:var(--card);cursor:pointer;font-size:13px;line-height:1.25;text-align:center;
        white-space:nowrap}
-  .day:hover{border-color:#3d4657}
+  .day:hover{border-color:var(--hover)}
   .day.on{background:var(--add);border-color:var(--add);color:#fff}
   .day b{display:block;font-size:12px;font-weight:600}
   .day i{font-style:normal;color:var(--dim);font-size:11px}
@@ -35,15 +49,25 @@
   .bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
   .btn{background:var(--card);border:1px solid var(--line);color:var(--txt);
        border-radius:7px;padding:5px 10px;cursor:pointer;font-size:13px;white-space:nowrap}
-  .btn:hover{border-color:#3d4657}
-  .btn.on{background:var(--card2);border-color:#4c8dff}
+  .btn:hover{border-color:var(--hover)}
+  .btn.on{background:var(--card2);border-color:var(--add)}
+  .legend{color:var(--dim);font-size:12.5px;margin:2px 0 10px}
   h2{font-size:15px;margin:18px 0 8px;font-weight:600;color:var(--dim);text-transform:uppercase;
      letter-spacing:.6px;font-size:12px}
   .grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(330px,1fr))}
   .v{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;
      display:flex;gap:11px;align-items:flex-start;overflow:hidden}
-  .v:hover{border-color:#3d4657}
-  .v.new{border-color:#2f5aa8}
+  .v:hover{border-color:var(--hover)}
+  .v.new{border-color:var(--add)}
+  table{border-collapse:collapse;width:100%;font-size:13px;background:var(--card);
+        border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  th,td{padding:6px 9px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+  th{background:var(--card2);font-size:11.5px;text-transform:uppercase;letter-spacing:.4px;
+     color:var(--dim);cursor:pointer}
+  th:hover{color:var(--txt)}
+  td.wrap{white-space:normal;max-width:420px;overflow-wrap:anywhere}
+  tr.gone td{color:var(--dim)}
+  tr:hover td{background:var(--card2)}
   .v .thumb{width:140px;height:105px;flex:0 0 140px;border-radius:7px;object-fit:cover;
             background:#22262f;cursor:zoom-in;display:block}
   .v.nopic .thumb{display:flex;align-items:center;justify-content:center;color:var(--dim);
@@ -66,9 +90,14 @@
        vertical-align:1px;white-space:nowrap}
   .tagbar{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
   .tagbar .tag{margin-left:0}
-  .tag.add{background:#17305c;color:#a8c8ff}
-  .tag.up{background:#3a1b1b;color:#ffb3b3}
-  .tag.down{background:#12301f;color:#a7e6bf}
+  .tag.add{background:var(--chip);color:#1a4fa0}
+  .tag.up{background:var(--chipl);color:#a32b2b}
+  .tag.down{background:var(--chipd);color:#176b3a}
+  .tag.life{background:var(--card2);color:var(--dim)}
+  .tag.warn{background:var(--chipl);color:var(--warn)}
+  body.dark .tag.add{color:#a8c8ff}
+  body.dark .tag.up{color:#ffb3b3}
+  body.dark .tag.down{color:#a7e6bf}
   .empty{color:var(--dim);font-size:13px;padding:6px 0}
   footer{color:var(--dim);font-size:12px;padding:0 20px 30px}
   code{background:var(--card);padding:1px 5px;border-radius:4px;font-size:12px}
@@ -83,6 +112,7 @@
   </div>
 </header>
 
+<nav class="months" id="months"></nav>
 <nav id="nav"></nav>
 
 <main>
@@ -96,6 +126,13 @@
     <button class="btn" data-f="added">Neu +</button>
     <button class="btn" data-f="removed">Verkauft −</button>
     <button class="btn" data-f="changed">Geändert ~</button>
+    <button class="btn" data-f="table">Tabelle</button>
+    <button class="btn" id="theme" title="hell/dunkel">◐</button>
+  </div>
+  <div class="legend" id="legend">
+    <b style="color:var(--add)">+ neu</b> Fahrzeuge, die an diesem Tag dazugekommen sind ·
+    <b style="color:var(--down)">− verkauft</b> Fahrzeuge, die im Vergleich zum Vortag verschwunden sind ·
+    <b style="color:var(--warn)">~ geändert</b> Preis, km oder EZ anders als am Vortag
   </div>
   <div id="out"></div>
   </div>
@@ -138,6 +175,25 @@ function normDay(date){
   return m;
 }
 
+// ---- lifetime of every car we ever saw ----------------------------------
+// Built once from all days: when was it first listed, how often did we see it,
+// what did it cost, and after which day did it disappear.
+const LIFE = {};
+dates.forEach(d => {
+  (D.days[d].vehicles || []).forEach(v => {
+    const L = LIFE[v.id] || (LIFE[v.id] = {first: d, last: d, days: 0, gone: null, prices: []});
+    L.last = d; L.days++;
+    const p = L.prices[L.prices.length - 1];
+    if (!p || p[1] !== v.price_eur) L.prices.push([d, v.price_eur]);
+  });
+});
+Object.keys(LIFE).forEach(id => {
+  const L = LIFE[id], i = dates.indexOf(L.last);
+  L.gone = (i >= 0 && i + 1 < dates.length) ? dates[i + 1] : null;   // gone in that snapshot
+});
+const short = s => s ? s.slice(8) + '.' + s.slice(5, 7) + '.' : '';
+const seenOn = (date, id) => (D.days[date] && (D.days[date].vehicles || []).some(x => x.id === id));
+
 // diff of a day against the previous day
 function diff(date){
   const i = dates.indexOf(date);
@@ -160,9 +216,16 @@ function diff(date){
           all:Object.keys(cur).map(k => cur[k]).sort((a,b) => (b.price_eur||0)-(a.price_eur||0))};
 }
 
-// timeline chips
+// timeline chips, one row per month
 const nav = document.getElementById('nav');
-nav.innerHTML = dates.slice().reverse().map(d => {
+const MNAME = ['Januar','Februar','März','April','Mai','Juni',
+               'Juli','August','September','Oktober','November','Dezember'];
+const monthKeys = [];
+dates.forEach(d => { const k = d.slice(0, 7); if (!monthKeys.includes(k)) monthKeys.push(k); });
+const label = k => MNAME[+k.slice(5) - 1] + ' ' + k.slice(0, 4);
+
+function drawNav(month){
+  nav.innerHTML = dates.filter(d => d.startsWith(month)).reverse().map(d => {
   const i = dates.indexOf(d);
   const cnt = (D.days[d].count != null) ? D.days[d].count : (D.days[d].vehicles||[]).length;
   const srcDay = (D.days[d] || {}).source || '';
@@ -173,12 +236,31 @@ nav.innerHTML = dates.slice().reverse().map(d => {
     marks = (x.added.length ? '<em style="color:var(--add)">+' + x.added.length + '</em>' : '') +
             (x.removed.length ? '<em style="color:var(--down)">−' + x.removed.length + '</em>' : '');
   } else marks = '<em style="color:var(--dim)">start</em>';
-  return '<div class="day" data-d="' + d + '" title="' + tip + '"><b>' + d.slice(8) + '.' + d.slice(5,7) + '</b>'
+  return '<div class="day' + (d === cur ? ' on' : '') + '" data-d="' + d + '" title="' + tip + '"><b>'
+       + d.slice(8) + '.' + d.slice(5,7) + '</b>'
        + '<i>' + cnt + '</i>' + marks + (tip === 'Wayback-Kopie' ? '<em style="color:var(--dim)">wb</em>' : '')
        + '</div>';
-}).join('');
+  }).join('');
+}
+
+let month = monthKeys[monthKeys.length - 1] || '';
+function setMonth(k, jump){
+  month = k;
+  document.querySelectorAll('.mon').forEach(x => x.classList.toggle('on', x.dataset.m === k));
+  drawNav(k);
+  const days = dates.filter(d => d.startsWith(k));
+  if (jump && days.length && !days.includes(cur)) go(days[days.length - 1]);
+}
+document.getElementById('months').innerHTML = monthKeys.map(k =>
+  '<div class="mon' + (k === month ? ' on' : '') + '" data-m="' + k + '">' + label(k)
+  + '<i>' + dates.filter(d => d.startsWith(k)).length + ' Tage</i></div>').join('');
+document.getElementById('months').addEventListener('click', e => {
+  const el = e.target.closest('.mon'); if (!el) return;
+  setMonth(el.dataset.m, true);
+});
 
 let filter = 'all', cur = dates[dates.length-1];
+setMonth(month, false);   // needs `cur`, so only after it exists
 
 const LOCAL = window.MOBILE_DE && window.MOBILE_DE.local === true;
 const IMG = LOCAL ? "images/" : "https://img.classistatic.de/api/v1/mo-prod/images/";
@@ -216,9 +298,28 @@ function card(v, tag){
     '<div class="body"><div class="t">' + esc(v.title) + '</div>' +
     '<div class="p">' + eur(v.price_eur) + (v.net_eur ? ' <small style="color:var(--dim);font-weight:400">netto ' + eur(Math.round(v.net_eur)) + '</small>' : '') + '</div>' +
     '<div class="specs">' + specs + '</div>' +
-    '<div class="tagbar">' + tagHtml(v) + (v.images ? '<span class="tag" style="background:#22262f;color:var(--dim)">🖼 ' + v.images + '</span>' : '') + '</div>' +
+    '<div class="tagbar">' + tagHtml(v) + lifeHtml(v, curIds.has(v.id)) +
+      (v.images ? '<span class="tag" style="background:var(--card2);color:var(--dim)">🖼 ' + v.images + '</span>' : '') + '</div>' +
     '</div></div>';
 }
+let curIds = new Set();
+function lifeHtml(v, inCur){
+  const L = LIFE[v.id];
+  if (!L) return '';
+  let h = '<span class="tag life">dabei seit ' + short(L.first) + '</span>';
+  if (L.days > 1) h += '<span class="tag life">' + L.days + ' Snapshot-Tage</span>';
+  if (inCur === false)
+    h += '<span class="tag warn">zuletzt gesehen ' + short(L.last) + '</span>';
+  else if (L.last === cur && L.gone)
+    h += '<span class="tag warn">danach weg (ab ' + short(L.gone) + ')</span>';
+  if (L.prices.length > 1){
+    const a = L.prices[0][1], b = L.prices[L.prices.length - 1][1];
+    if (a !== b) h += '<span class="tag ' + (b > a ? 'up' : 'down') + '">' +
+      (b > a ? '▲' : '▼') + ' ' + Math.abs(b - a).toLocaleString('de-DE') + ' € seit ' + short(L.first) + '</span>';
+  }
+  return h;
+}
+
 function tagHtml(v){
   if (!v._d) return '';
   let h = '';
@@ -235,6 +336,7 @@ function tagHtml(v){
 function render(){
   document.querySelectorAll('.day').forEach(e => e.classList.toggle('on', e.dataset.d === cur));
   const x = diff(cur);
+  curIds = new Set(Object.keys(x.cur));
   const src = (D.days[cur] || {}).source || dealer.url || '';
   const isWb = src.includes('web.archive.org');
   const wbTs = isWb && (src.match(/(\d{14})/) || [])[1];
@@ -254,6 +356,7 @@ function render(){
 
   const first = cur === dates[0];
   let html = '';
+  if (filter === 'table'){ document.getElementById('out').innerHTML = table(); return; }
   if (filter === 'all' || filter === 'added')
     html += sec('Neu im Bestand' + (first ? ' (Startbestand)' : ''), x.added.map(v => card(v,'new')));
   if (filter === 'all' || filter === 'changed')
@@ -265,6 +368,85 @@ function render(){
   document.getElementById('out').innerHTML = html;
   if (location.hash.slice(1) !== cur) history.replaceState(null,'','#' + cur);
 }
+// ---- summary table: every car we ever saw, with its whole story ----------
+let sortKey = 'first', sortAsc = false;
+const COLS = [
+  ['marke', 'Marke'], ['title', 'Fahrzeug'], ['reg', 'EZ'], ['mileage', 'km'], ['now', 'Preis jetzt'],
+  ['start', 'Preis Start'], ['first', 'dabei seit'], ['days', 'Tage'],
+  ['last', 'zuletzt gesehen'], ['gone', 'weg seit']
+];
+const markeOf = t => {
+  const w = String(t || '').trim().split(/\s+/)[0] || '';
+  return w.length > 18 ? w.slice(0, 18) + '…' : w;
+};
+function tableRows(){
+  const rows = Object.keys(byId).map(id => {
+    const v = byId[id], L = LIFE[id] || {};
+    return {v, L, marke: markeOf(v.title),
+      title: v.title || '', reg: v.first_reg || '', mileage: v.mileage_km || 0,
+      now: v.price_eur || 0, start: (L.prices && L.prices[0]) ? L.prices[0][1] : (v.price_eur || 0),
+      first: L.first || '', days: L.days || 0, last: L.last || '', gone: L.gone || ''};
+  });
+  rows.sort((a, b) => {
+    const x = a[sortKey], y = b[sortKey];
+    const c = (typeof x === 'number') ? x - y : String(x).localeCompare(String(y), 'de');
+    return sortAsc ? c : -c;
+  });
+  return rows;
+}
+function csv(){
+  const cell = s => '"' + String(s == null ? '' : s).replace(/"/g, '""') + '"';
+  const lines = [COLS.map(c => cell(c[1])).join(';')];
+  tableRows().forEach(r => lines.push(COLS.map(c => {
+    const k = c[0];
+    return cell(k === 'now' || k === 'start' || k === 'mileage' ? r[k] : (r[k] === '' ? '' : r[k]));
+  }).join(';')));
+  const blob = new Blob(['\ufeff' + lines.join('\r\n')], {type:'text/csv;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'mobile-de-' + cur + '.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+}
+function table(){
+  const rows = tableRows();
+  return '<div class="legend" style="margin:0 0 8px">'
+      + 'Spaltenüberschrift anklicken = sortieren · <a href="#" id="csv">CSV herunterladen</a>'
+      + '</div>'
+      + '<table><thead><tr>' + COLS.map(c =>
+        '<th data-k="' + c[0] + '">' + c[1] + (sortKey === c[0] ? (sortAsc ? ' ▲' : ' ▼') : '') + '</th>'
+      ).join('') + '</tr></thead><tbody>'
+    + rows.map(r => '<tr class="' + (r.gone ? 'gone' : '') + '">'
+        + '<td>' + esc(r.marke) + '</td>'
+        + '<td class="wrap">' + esc(r.title) + '</td>'
+        + '<td>' + esc(r.reg) + '</td>'
+        + '<td>' + km(r.mileage) + '</td>'
+        + '<td><b>' + eur(r.now) + '</b>' + (r.start !== r.now
+            ? ' <span class="tag ' + (r.now > r.start ? 'up' : 'down') + '">'
+              + (r.now > r.start ? '+' : '−') + Math.abs(r.now - r.start).toLocaleString('de-DE') + ' €</span>'
+            : '') + '</td>'
+        + '<td>' + eur(r.start) + '</td>'
+        + '<td>' + short(r.first) + '</td>'
+        + '<td>' + r.days + '</td>'
+        + '<td>' + short(r.last) + '</td>'
+        + '<td>' + (r.gone ? short(r.gone) : '<span style="color:var(--down)">noch da</span>') + '</td>'
+      + '</tr>').join('')
+    + '</tbody></table>';
+}
+document.addEventListener('click', e => {
+  if (e.target.closest && e.target.closest('#csv')) { e.preventDefault(); csv(); return; }
+  const th = e.target.closest && e.target.closest('th[data-k]');
+  if (!th) return;
+  const k = th.dataset.k;
+  sortAsc = (sortKey === k) ? !sortAsc : (k === 'title' || k === 'reg');
+  sortKey = k;
+  if (filter === 'table') document.getElementById('out').innerHTML = table();
+});
+document.getElementById('theme').onclick = () => {
+  const dark = document.body.classList.toggle('dark');
+  try { localStorage.setItem('mobile-de-theme', dark ? 'dark' : 'light'); } catch (e) {}
+};
+try { if (localStorage.getItem('mobile-de-theme') === 'dark') document.body.classList.add('dark'); } catch (e) {}
+
 function sec(title, cards){
   if (!cards.length) return '<h2>' + title + '</h2><div class="empty">— nichts —</div>';
   return '<h2>' + title + ' · ' + cards.length + '</h2><div class="grid">' + cards.join('') + '</div>';
@@ -272,7 +454,10 @@ function sec(title, cards){
 
 function go(date){
   if (!dates.includes(date)) return;
-  cur = date; render();
+  cur = date;
+  const k = date.slice(0, 7);
+  if (k !== month && monthKeys.includes(k)) setMonth(k, false);
+  render();
   nav.querySelector('.day.on') && nav.querySelector('.day.on').scrollIntoView({block:'nearest',inline:'center'});
 }
 nav.addEventListener('click', e => {
